@@ -172,6 +172,11 @@ button:disabled{opacity:0.4;cursor:not-allowed}
   .tab{padding:7px 11px;font-size:12px}.metrics{grid-template-columns:repeat(3,1fr)}
   .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 }
+.status-bar{flex-wrap:wrap}
+.btn.alert{background:#fff3e0;border-color:#ff9800;color:#b45309;font-weight:700;animation:pulse 1.2s infinite}
+.avisos{background:#fff8e1;border:1px solid #ffe082;color:#7a5200;border-radius:8px;padding:8px 12px;font-size:12px;margin:-0.5rem 0 1rem;line-height:1.5}
+.pres{font-size:12px;color:#666;margin:-0.5rem 0 1rem 4px}
+.dotp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4caf50;margin-right:5px}
 </style>
 </head>
 <body>
@@ -233,6 +238,30 @@ button:disabled{opacity:0.4;cursor:not-allowed}
       <button class="btn" onclick="document.getElementById('new-prov-modal').style.display='none'">Cancelar</button>
       <button class="btn btn-save" onclick="crearProv()">Crear proveedor</button>
     </div>
+  </div>
+</div>
+<div id="conflicto-modal" style="display:none" class="modal-overlay">
+  <div class="modal" style="max-width:430px"><h3>⚠️ Otra persona guardó antes que tú</h3>
+    <p>Mientras trabajabas, se guardaron cambios nuevos en:</p>
+    <p id="conf-lista" style="text-align:left;color:#333"></p>
+    <p>¿Qué quieres hacer con esa pestaña?</p>
+    <div class="modal-btns" style="flex-direction:column">
+      <button class="btn btn-danger" onclick="resolverConflicto('forzar')">Guardar lo mío (reemplaza lo de la otra persona)</button>
+      <button class="btn" onclick="resolverConflicto('descartar')">Ver lo que guardó (descarta mis cambios de esta pestaña)</button>
+      <button class="btn" onclick="resolverConflicto('cancelar')">Cancelar y seguir editando</button>
+    </div>
+  </div>
+</div>
+<div id="ayuda-modal" style="display:none" class="modal-overlay">
+  <div class="modal" style="max-width:480px;max-height:88vh;overflow-y:auto;text-align:left"><h3>👥 Trabajar en equipo sin pisarse</h3>
+    <p style="margin-bottom:.6rem">Varias personas pueden usar la caja al mismo tiempo, desde el computador o el celular. Así funciona:</p>
+    <p style="margin-bottom:.6rem"><b>1. Quién está conectado.</b> Bajo la barra de estado verás los nombres de quienes están en el sistema y en qué pestaña. Cuando alguien entra, te aparece un aviso.</p>
+    <p style="margin-bottom:.6rem"><b>2. Cada pestaña se guarda por separado.</b> Deudores, Bancos, Combustible y Otros son independientes. Al presionar Guardar solo se guardan las pestañas donde tú hiciste cambios. Lo que otros guardaron en las demás no se toca.</p>
+    <p style="margin-bottom:.6rem"><b>3. Botón Actualizar naranja.</b> Significa que otra persona guardó cambios. Presiónalo para verlos. No borra lo que tú estás escribiendo sin guardar.</p>
+    <p style="margin-bottom:.6rem"><b>4. Si dos personas cambian la misma pestaña.</b> Al guardar, el sistema te avisa y tú eliges: guardar lo tuyo, ver lo que guardó la otra persona, o cancelar y seguir editando.</p>
+    <p style="margin-bottom:.6rem"><b>5. Proveedores y Clientes</b> se guardan solos al editar. Si alguien más los cambió, los verás al abrir la pestaña.</p>
+    <p style="margin-bottom:1rem;color:#1565c0"><b>Consejo:</b> si el botón Actualizar está naranja, presiónalo antes de empezar a escribir, y guarda cada cierto rato.</p>
+    <div class="modal-btns"><button class="btn btn-save" onclick="cerrarAyuda()">Entendido</button></div>
   </div>
 </div>
 <div id="hist-modal" style="display:none" class="modal-overlay">
@@ -297,7 +326,8 @@ button:disabled{opacity:0.4;cursor:not-allowed}
     <button class="btn btn-logout" onclick="doLogout()">Salir</button>
   </div>
 </div>
-<div class="status-bar"><div class="status-dot loading" id="sdot"></div><span id="smsg">Conectando...</span><button class="btn btn-save" onclick="guardar()" style="margin-left:auto;padding:5px 12px;font-size:12px">💾 Guardar</button></div>
+<div class="status-bar"><div class="status-dot loading" id="sdot"></div><span id="smsg">Conectando...</span><span style="margin-left:auto;display:flex;gap:6px"><button class="btn" onclick="abrirAyuda()" title="Cómo funciona el trabajo en equipo" style="padding:5px 9px;font-size:12px">ℹ️</button><button class="btn" id="btn-act" onclick="actualizar()" style="padding:5px 10px;font-size:12px">🔄 Actualizar</button><button class="btn btn-save" onclick="guardar()" style="padding:5px 12px;font-size:12px">💾 Guardar</button></span></div>
+<div id="avisos" class="avisos" style="display:none"></div><div id="pres" class="pres"></div>
 <div class="tabs" id="tabs-container"></div>
 <div id="sec-deu" class="sec">
 <div class="card">
@@ -467,6 +497,7 @@ async function doLogin(){
   btn.disabled=false;btn.textContent='Ingresar';
 }
 function doLogout(){
+  salirPresencia();
   sessionStorage.removeItem('cajaDiariaUser');sessionStorage.removeItem('cajaDiariaPerms');
   usuarioActual=null;permisosActual={};todosClientes=[];
   document.getElementById('main-app').style.display='none';
@@ -481,7 +512,7 @@ function mostrarApp(){
   badge.textContent=(usuarioActual.rol==='admin'?'👑 ':'👤 ')+usuarioActual.nombre;
   badge.className='user-badge'+(usuarioActual.rol==='admin'?' admin-badge':'');
   document.getElementById('fdisp').textContent=hoy.toLocaleDateString('es-CL',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-  construirTabs();cargar();
+  construirTabs();cargar();iniciarEquipo();
 }
 function construirTabs(){
   var cont=document.getElementById('tabs-container');cont.innerHTML='';
@@ -509,6 +540,7 @@ function go(id,el){
   document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('on')});
   document.querySelectorAll('.sec').forEach(function(s){s.classList.remove('on')});
   el.classList.add('on');document.getElementById('sec-'+id).classList.add('on');
+  tabActual=(el.textContent||'').replace(/^[^A-Za-zÁÉÍÓÚáéíóúÑñ]+/,'').trim();
 }
 function switchAdminTab(tab,el){
   document.querySelectorAll('.admin-tab').forEach(function(t){t.classList.remove('on')});el.classList.add('on');
@@ -978,35 +1010,184 @@ async function supaFetch(method,body,id){
   var res=await fetch(url,opts);if(!res.ok){var err=await res.text();throw new Error(err);}
   var txt=await res.text();return txt?JSON.parse(txt):null;
 }
+var SEC=['deu','ban','com','otr'];
+var SECN={deu:'Deudores',ban:'Bancos',com:'Combustible',otr:'Otros'};
+var sucias={},conocido={},pendiente=null,tabActual='',presPrev=null,pulsoTimer=null,equipoListo=false,confSecs=[],otrosEnLinea=[];
+function gid(i){return document.getElementById(i);}
+function hora(iso){return new Date(iso).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});}
+function sellos(d){return (d&&d.meta&&d.meta.sec)||{};}
+function sello(m,s){return m&&m[s]?m[s].t:null;}
+function fechaSantiago(){var z=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Santiago'}));return z.getFullYear()+'-'+String(z.getMonth()+1).padStart(2,'0')+'-'+String(z.getDate()).padStart(2,'0');}
+function normD(){['cli','ban','com','otr'].forEach(function(k){if(!Array.isArray(D[k]))D[k]=[];});}
+function aplicarSeccion(s,d){
+  var rd=d.D||{};
+  if(s==='deu'){D.cli=rd.cli||[];rcli();}
+  if(s==='ban'){D.ban=rd.ban||[];gid('efectivo').value=d.efectivo||'';rban();}
+  if(s==='com'){D.com=rd.com||[];rcom();}
+  if(s==='otr'){D.otr=rd.otr||[];gid('aporte-desc').value=d.aporteDesc||'';gid('aporte-monto').value=d.aporteMontoVal||'';rotr();}
+}
+function escribirSeccion(base,s){
+  if(s==='deu'){base.D.cli=D.cli;}
+  if(s==='ban'){base.D.ban=D.ban;base.efectivo=gid('efectivo').value;}
+  if(s==='com'){base.D.com=D.com;}
+  if(s==='otr'){base.D.otr=D.otr;base.aporteDesc=gid('aporte-desc').value;base.aporteMontoVal=gid('aporte-monto').value;}
+}
+function initDirty(){
+  SEC.forEach(function(s){
+    var el=gid('sec-'+s);if(!el)return;
+    ['input','change'].forEach(function(ev){el.addEventListener(ev,function(){sucias[s]=true;},true);});
+    el.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('button'))sucias[s]=true;},true);
+  });
+}
 async function cargar(){
   setStatus('loading','Cargando datos del día...');
   try{
     var data=await supaFetch('GET');
     if(data&&data.length>0){
-      var reg=data[0],d=reg.datos;registroId=reg.id;D=d.D||{cli:[],ban:[],com:[],pro:[],otr:[]};
-      document.getElementById('efectivo').value=d.efectivo||'';document.getElementById('aporte-desc').value=d.aporteDesc||'';document.getElementById('aporte-monto').value=d.aporteMontoVal||'';
-      rcli();rban();rcom();rotr();setStatus('ok','Datos cargados · '+new Date(reg.actualizado_en).toLocaleTimeString('es-CL'));
-    } else {registroId=null;addCli();addCli();addBan();addCom();setStatus('ok','Día nuevo — sin datos guardados aún');}
+      var reg=data[0],d=reg.datos||{};
+      registroId=reg.id;D=d.D||{};normD();
+      SEC.forEach(function(s){aplicarSeccion(s,d);});
+      conocido=sellos(d);sucias={};pendiente=null;
+      setStatus('ok','Datos cargados · '+hora(reg.actualizado_en));
+    } else {
+      registroId=null;conocido={};sucias={};pendiente=null;D={cli:[],ban:[],com:[],otr:[]};
+      rcli();rban();rcom();rotr();addCli();addCli();addBan();addCom();
+      setStatus('ok','Día nuevo — sin datos guardados aún');
+    }
   } catch(e){setStatus('err','Error: '+e.message);addCli();addCli();addBan();addCom();}
+  equipoListo=true;avisosEquipo();
 }
-async function guardar(){
-  var btn=document.getElementById('btn-save');btn.disabled=true;btn.textContent='Guardando...';setStatus('loading','Guardando...');
-  var dg={D:D,efectivo:document.getElementById('efectivo').value,aporteDesc:document.getElementById('aporte-desc').value,aporteMontoVal:document.getElementById('aporte-monto').value};
-  var _stz=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Santiago'}));var _fd=_stz.getFullYear()+'-'+String(_stz.getMonth()+1).padStart(2,'0')+'-'+String(_stz.getDate()).padStart(2,'0');var payload={fecha:_fd,datos:dg,actualizado_en:new Date().toISOString()};
+async function guardar(forzar){
+  forzar=(forzar===true);
+  var btn=gid('btn-save');if(btn){btn.disabled=true;btn.textContent='Guardando...';}
+  setStatus('loading','Guardando...');
   try{
-    if(registroId){await supaFetch('PATCH',payload,registroId);}else{var res=await supaFetch('POST',payload);if(res&&res[0])registroId=res[0].id;}
-    await sb('POST','historial_caja',{fecha:_fd,datos:dg,guardado_por:usuarioActual.nombre});
+    var ahora=new Date().toISOString(),fd=fechaSantiago(),base,esNuevo=!registroId;
+    var data=await supaFetch('GET'),ult=(data&&data.length)?data[0]:null;
+    if(esNuevo){
+      base={D:{cli:D.cli,ban:D.ban,com:D.com,otr:D.otr},meta:{sec:{}}};
+      SEC.forEach(function(s){escribirSeccion(base,s);base.meta.sec[s]={t:ahora,by:usuarioActual.nombre};});
+    } else {
+      if(!ult||ult.id!==registroId){
+        pendiente={nuevo:true,secs:[],by:{}};avisosEquipo();
+        setStatus('err','Se inició un nuevo día. Presiona Actualizar antes de guardar.');
+        toast('Se inició un nuevo día. Presiona Actualizar.','err');return;
+      }
+      base=ult.datos||{};base.D=base.D||{};base.meta=base.meta||{};base.meta.sec=base.meta.sec||{};
+      if(!SEC.some(function(s){return sucias[s];})){
+        setStatus('ok','No hay cambios nuevos que guardar');toast('No hay cambios nuevos que guardar','ok');return;
+      }
+      var conf=SEC.filter(function(s){return sucias[s]&&sello(base.meta.sec,s)!==sello(conocido,s);});
+      if(conf.length&&!forzar){mostrarConflicto(conf,base.meta.sec);setStatus('err','Otra persona guardó una pestaña que tú también editaste.');return;}
+      SEC.forEach(function(s){if(sucias[s]){escribirSeccion(base,s);base.meta.sec[s]={t:ahora,by:usuarioActual.nombre};}});
+    }
+    var payload={fecha:fd,datos:base,actualizado_en:ahora};
+    if(esNuevo){var res=await supaFetch('POST',payload);if(res&&res[0])registroId=res[0].id;}
+    else{await supaFetch('PATCH',payload,registroId);}
+    await sb('POST','historial_caja',{fecha:fd,datos:base,guardado_por:usuarioActual.nombre});
+    D=base.D;normD();SEC.forEach(function(s){aplicarSeccion(s,base);});
+    conocido=sellos(base);sucias={};pendiente=null;avisosEquipo();
     setStatus('ok','Guardado · '+new Date().toLocaleTimeString('es-CL')+' · '+usuarioActual.nombre);toast('✓ Guardado y registrado en historial','ok');
   } catch(e){setStatus('err','Error: '+e.message);toast('Error al guardar','err');}
-  btn.disabled=false;btn.textContent='💾 Guardar';
+  finally{if(btn){btn.disabled=false;btn.textContent='💾 Guardar';}}
 }
 function newDay(){
-  document.getElementById('new-day-modal').style.display='none';D={cli:[],ban:[],com:[],pro:[],otr:[]};
-  document.getElementById('efectivo').value='';document.getElementById('aporte-desc').value='';document.getElementById('aporte-monto').value='';
-  registroId=null;
+  gid('new-day-modal').style.display='none';D={cli:[],ban:[],com:[],otr:[]};
+  gid('efectivo').value='';gid('aporte-desc').value='';gid('aporte-monto').value='';
+  registroId=null;conocido={};sucias={};pendiente=null;
   rcli();rban();rcom();rotr();addCli();addCli();addBan();addCom();
-  setStatus('ok','Nuevo día — ingresa los datos y presiona Guardar');toast('Caja limpia para nuevo día','ok');
+  setStatus('ok','Nuevo día — ingresa los datos y presiona Guardar');toast('Caja limpia para nuevo día','ok');avisosEquipo();
 }
+function mostrarConflicto(conf,rem){
+  confSecs=conf;
+  gid('conf-lista').innerHTML=conf.map(function(s){var r=rem[s]||{};return '• <b>'+SECN[s]+'</b>'+(r.by?' — guardó '+esc(r.by)+(r.t?' a las '+hora(r.t):''):'');}).join('<br>');
+  gid('conflicto-modal').style.display='flex';
+}
+function resolverConflicto(op){
+  gid('conflicto-modal').style.display='none';
+  if(op==='forzar')guardar(true);
+  else if(op==='descartar')actualizar(confSecs);
+}
+function calcPendiente(id,rs){
+  if(!registroId){pendiente=null;return;}
+  if(id!==registroId){pendiente={nuevo:true,secs:[],by:{}};return;}
+  var secs=[],by={};
+  SEC.forEach(function(s){if(sello(rs,s)&&sello(rs,s)!==sello(conocido,s)){secs.push(s);by[s]=rs[s].by||'Otra persona';}});
+  pendiente=secs.length?{nuevo:false,secs:secs,by:by}:null;
+}
+async function actualizar(forzarSecs){
+  try{
+    var data=await supaFetch('GET');if(!data||!data.length)return;
+    var ult=data[0],d=ult.datos||{};
+    if(registroId&&ult.id!==registroId){
+      if(Object.keys(sucias).length){showConfirm('Se inició un nuevo día y tienes cambios sin guardar que se perderían. ¿Actualizar igual?',cargar);}
+      else{await cargar();toast('Caja actualizada','ok');}
+      return;
+    }
+    var rs=sellos(d),saltadas=[],cambio=false;
+    SEC.forEach(function(s){
+      var forzada=Array.isArray(forzarSecs)&&forzarSecs.indexOf(s)>-1;
+      if(!forzada&&sello(rs,s)===sello(conocido,s))return;
+      if(sucias[s]&&!forzada){saltadas.push(SECN[s]);return;}
+      aplicarSeccion(s,d);if(rs[s])conocido[s]=rs[s];else delete conocido[s];delete sucias[s];cambio=true;
+    });
+    calcPendiente(ult.id,rs);avisosEquipo();
+    if(saltadas.length)toast('No actualicé '+saltadas.join(', ')+' porque tienes cambios sin guardar ahí.','err');
+    else toast(cambio?'✓ Actualizado con lo último guardado':'Ya tienes lo último','ok');
+  } catch(e){toast('Error al actualizar','err');}
+}
+function avisosEquipo(){
+  var b=gid('btn-act'),a=gid('avisos'),t=[];
+  if(pendiente&&pendiente.nuevo){t.push('Se inició un nuevo día. Presiona <b>Actualizar</b>.');}
+  else if(pendiente){
+    t.push(pendiente.secs.map(function(s){return esc(pendiente.by[s])+' guardó <b>'+SECN[s]+'</b>';}).join(' · ')+'. Presiona <b>Actualizar</b> para verlo.');
+    var ch=pendiente.secs.filter(function(s){return sucias[s];});
+    if(ch.length)t.push('⚠ Tú también editaste '+ch.map(function(s){return SECN[s];}).join(', ')+': al guardar te preguntaré cómo seguir.');
+  }
+  otrosEnLinea.forEach(function(o){
+    var e=(o.editando||'').split(', ').filter(function(n){return SEC.some(function(s){return SECN[s]===n&&sucias[s];});});
+    if(e.length)t.push('⚠ '+esc(o.nombre)+' también está editando '+e.join(', ')+'.');
+  });
+  if(b)b.classList.toggle('alert',!!pendiente);
+  if(a){a.style.display=t.length?'block':'none';a.innerHTML=t.join('<br>');}
+  var p=gid('pres');
+  if(p)p.innerHTML=otrosEnLinea.length?'En línea: '+otrosEnLinea.map(function(o){return '<span class="dotp"></span><b>'+esc(o.nombre)+'</b> en '+esc(o.pestana||'—')+(o.editando?' (editando '+esc(o.editando)+')':'');}).join('&nbsp;&nbsp; '):'';
+}
+async function pulso(){
+  if(!usuarioActual)return;
+  try{
+    var ed=SEC.filter(function(s){return sucias[s];}).map(function(s){return SECN[s];}).join(', ');
+    await fetch(SUPA_URL+'/rest/v1/presencia?on_conflict=usuario',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({usuario:usuarioActual.username,nombre:usuarioActual.nombre,pestana:tabActual,editando:ed,visto_en:new Date().toISOString()})});
+    var lim=new Date(Date.now()-40000).toISOString();
+    var lista=await sb('GET','presencia',null,'visto_en=gte.'+encodeURIComponent(lim)+'&usuario=neq.'+encodeURIComponent(usuarioActual.username)+'&order=nombre.asc');
+    otrosEnLinea=Array.isArray(lista)?lista:[];
+    var ahoraSet={};otrosEnLinea.forEach(function(o){ahoraSet[o.usuario]=1;});
+    if(presPrev){otrosEnLinea.forEach(function(o){if(!presPrev[o.usuario])toast('👋 '+o.nombre+' acaba de ingresar','ok');});}
+    presPrev=ahoraSet;
+  } catch(e){otrosEnLinea=[];}
+  try{
+    if(equipoListo&&registroId){
+      var rows=await sb('GET','caja_diaria',null,'select=id,meta:datos->meta&order=id.desc&limit=1');
+      if(Array.isArray(rows)&&rows.length){var r=rows[0];calcPendiente(r.id,(r.meta&&r.meta.sec)||{});}
+    } else if(!registroId){pendiente=null;}
+  } catch(e){}
+  avisosEquipo();
+}
+function iniciarEquipo(){
+  if(pulsoTimer)clearInterval(pulsoTimer);
+  presPrev=null;otrosEnLinea=[];equipoListo=false;
+  tabActual=((document.querySelector('.tab.on')||{}).textContent||'').replace(/^[^A-Za-zÁÉÍÓÚáéíóúÑñ]+/,'').trim();
+  pulsoTimer=setInterval(pulso,8000);setTimeout(pulso,1500);
+  setTimeout(ayudaPrimeraVez,900);
+}
+function salirPresencia(){
+  if(pulsoTimer){clearInterval(pulsoTimer);pulsoTimer=null;}
+  try{if(usuarioActual)fetch(SUPA_URL+'/rest/v1/presencia?usuario=eq.'+encodeURIComponent(usuarioActual.username),{method:'DELETE',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY}}).catch(function(){});}catch(e){}
+}
+function abrirAyuda(){gid('ayuda-modal').style.display='flex';}
+function cerrarAyuda(){gid('ayuda-modal').style.display='none';try{localStorage.setItem('cajaAyudaEquipo1','1');}catch(e){}}
+function ayudaPrimeraVez(){try{if(!localStorage.getItem('cajaAyudaEquipo1'))abrirAyuda();}catch(e){}}
+initDirty();
 function showConfirm(msg,cb){document.getElementById('confirm-msg').textContent=msg;document.getElementById('confirm-modal').style.display='flex';confirmCb=cb;}
 function doConfirm(){document.getElementById('confirm-modal').style.display='none';if(confirmCb)confirmCb();confirmCb=null;}
 function cancelConfirm(){document.getElementById('confirm-modal').style.display='none';confirmCb=null;}
